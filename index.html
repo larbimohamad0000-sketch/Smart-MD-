@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<title>DocGuard · Document Expiry Alerts for Businesses</title>
+<meta name="claude:search" content="English B2B concept prototype of a company document expiry tracker. Employers add contracts, licenses, taxes and insurance documents with expiry dates, see a dashboard with colour-coded countdowns, and get alerts by email, SMS or WhatsApp, with channels chosen per risk level (for example 90 days by email, 7 days by WhatsApp). LinkedIn-style blue design. Also known as compliance reminder or document management app.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<style>
+:root{--blue:#0A66C2;--navy:#004182;--ink:#1D2226;--bg:#F3F2EF;--line:#DCE0E4}
+html,body{margin:0;font-family:Inter,'Segoe UI',system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+button,input,select{font-family:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #7FB3E6;outline-offset:2px}
+.hx{display:inline-block;padding-bottom:3px;background:linear-gradient(var(--blue),var(--blue)) no-repeat 0 100%/0 3px;transition:background-size .3s,color .2s}
+.hx:hover{background-size:100% 3px;color:var(--blue)}
+.banner .hx{background-image:linear-gradient(#fff,#fff)}.banner .hx:hover{color:#fff}
+.lift{transition:box-shadow .2s,transform .2s}.lift:hover{box-shadow:0 6px 18px rgba(0,65,130,.14);transform:translateY(-2px)}
+.chip{transition:background .15s,color .15s,border-color .15s}.chip:hover{border-color:var(--blue)}
+@media (prefers-reduced-motion:reduce){.lift:hover{transform:none}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const {useState}=React;
+const html=htm.bind(React.createElement);
+const DAY=864e5;
+const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
+const plus=n=>{const d=today();d.setDate(d.getDate()+n);return d};
+const left=d=>Math.round((d-today())/DAY);
+const fdate=d=>d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
+const status=n=>n<0?{l:'Expired',c:'#C62F2F',bg:'#FBE0E0'}:n<=30?{l:'Expiring soon',c:'#B45309',bg:'#FFEBD0'}:{l:'Valid',c:'#1B7A4B',bg:'#DDF1E5'};
+const CATS=['Contracts','Licenses','Taxes','Insurance','Other'];
+const CH={email:{l:'Email',c:'#0A66C2',d:'M3 6h18v12H3zM3 7l9 7 9-7'},sms:{l:'SMS',c:'#5B6B76',d:'M4 5h16v11H9l-5 4z'},whatsapp:{l:'WhatsApp',c:'#1E8E3E',d:'M20 12a8 8 0 1 1-3-6.2L20 4l-1 4a8 8 0 0 1 1 4zM9 8c0 4 3 7 7 7l1-2-2-1-1 1c-1 0-3-2-3-3l1-1-1-2z'}};
+const KEYS=Object.keys(CH);
+const LEVELS=[{k:90,l:'90 days',n:'Early notice'},{k:30,l:'30 days',n:'Upcoming'},{k:7,l:'7 days',n:'Critical'}];
+const levelOf=n=>n<0?7:n<=7?7:n<=30?30:n<=90?90:null;
+
+const SEED=[
+ ['Commercial Register Renewal','Licenses',12],['Annual Insurance Certificate','Insurance',6],
+ ['Employment Contract · Samir B.','Contracts',74],['G50 Periodic Tax Return','Taxes',25],
+ ['Municipal Business License','Licenses',-9],['Employment Contract · Amina H.','Contracts',190],
+ ['Tax Clearance Certificate','Taxes',33],['Fire Safety Certificate','Licenses',82]
+].map((r,i)=>({id:i+1,name:r[0],cat:r[1],date:plus(r[2]),on:true,ch:null}));
+
+function Ico({c,size=14}){return html`<svg width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d=${CH[c].d}/></svg>`}
+function Chan({c,on=true}){return html`<span className="inline-flex items-center gap-1 text-xs font-medium rounded-full px-2 py-1" style=${{background:on?CH[c].c+'1A':'#EEF0F2',color:on?CH[c].c:'#8A949B'}}><${Ico} c=${c}/>${CH[c].l}</span>`}
+function Toggle({on,onClick,label}){return html`<button onClick=${onClick} role="switch" aria-checked=${on} aria-label=${label} className="w-11 h-6 rounded-full p-0.5 flex flex-none" style=${{background:on?'var(--blue)':'#B8C0C6',justifyContent:on?'flex-end':'flex-start'}}><span className="w-5 h-5 rounded-full bg-white"></span></button>`}
+function Pick({list,set,max}){return html`<div className="flex flex-wrap gap-1.5">${KEYS.map(c=>{const a=list.includes(c);return html`<button type="button" key=${c} onClick=${()=>set(a?list.filter(x=>x!==c):[...list,c])} aria-pressed=${a} className="chip inline-flex items-center gap-1.5 text-xs rounded-full px-3 py-1.5 border" style=${{background:a?CH[c].c:'#fff',color:a?'#fff':'var(--ink)',borderColor:a?CH[c].c:'var(--line)'}}><${Ico} c=${c}/>${CH[c].l}</button>`})}</div>`}
+
+function App(){
+  const [page,setPage]=useState('dash');
+  const [docs,setDocs]=useState(SEED);
+  const [cat,setCat]=useState('All');
+  const [filter,setFilter]=useState('all');
+  const [f,setF]=useState({name:'',cat:CATS[0],date:'',ch:[]});
+  const [err,setErr]=useState('');const [toast,setToast]=useState('');
+  const [contact,setContact]=useState({email:'finance@alnour-equip.com',phone:'+213 555 01 23 45'});
+  const [enabled,setEnabled]=useState({email:true,sms:true,whatsapp:true});
+  const [rules,setRules]=useState({90:['email'],30:['email','sms'],7:['email','sms','whatsapp']});
+  const [spot,setSpot]=useState({x:'30%',y:'40%'});
+
+  const chFor=(d,n)=>{const lv=levelOf(n);if(!lv)return null;const base=d.ch&&d.ch.length?d.ch:rules[lv];return{lv,ch:base.filter(c=>enabled[c])}};
+  const rows=docs.map(d=>({...d,n:left(d.date)})).sort((a,b)=>a.n-b.n);
+  const soon=rows.filter(r=>r.n>=0&&r.n<=30).length,exp=rows.filter(r=>r.n<0).length;
+  const shown=rows.filter(r=>(cat==='All'||r.cat===cat)&&(filter==='all'||(filter==='w'&&r.n>=0&&r.n<=30)||(filter==='x'&&r.n<0)));
+  const alerts=rows.filter(r=>r.on&&levelOf(r.n)).map(r=>({r,...chFor(r,r.n)}));
+  const msg=(n)=>n<0?`Expired ${-n} day${-n>1?'s':''} ago`:`Expires in ${n} day${n!==1?'s':''}`;
+  const flash=t=>{setToast(t);setTimeout(()=>setToast(''),5000)};
+  const add=e=>{
+    e.preventDefault();
+    if(!f.name.trim()||!f.date){setErr('Enter a document name and an expiry date.');return}
+    const [y,m,dd]=f.date.split('-').map(Number);
+    const nd={id:Date.now(),name:f.name.trim(),cat:f.cat,date:new Date(y,m-1,dd),on:true,ch:f.ch};
+    const x=chFor(nd,left(nd.date));
+    setDocs(d=>[nd,...d]);setF({name:'',cat:CATS[0],date:'',ch:[]});setErr('');
+    flash(x?`Added · ${msg(left(nd.date))} · alert sent via ${x.ch.map(c=>CH[c].l).join(', ')||'no active channel'}`:'Added · first alert goes out 90 days before expiry');
+  };
+  const inp="w-full rounded-lg border bg-white px-3 py-2.5 text-sm";
+  const card="bg-white rounded-xl border lift";
+  const hand=e=>{const r=e.currentTarget.getBoundingClientRect();setSpot({x:(e.clientX-r.left)+'px',y:(e.clientY-r.top)+'px'})};
+
+  return html`<div>
+    <div className="banner text-white" onMouseMove=${hand} style=${{background:`radial-gradient(circle 240px at ${spot.x} ${spot.y},rgba(255,255,255,.22),transparent 70%),linear-gradient(120deg,#004182,#0A66C2)`}}>
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-6 pb-0">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div><h1 className="hx text-3xl font-bold">DocGuard</h1><p className="text-sm text-white/80 mt-1">Never miss a renewal · Al Nour Equipment Co.</p></div>
+          <span className="text-xs font-medium rounded-full px-3 py-1 bg-white/15 border border-white/30">Concept prototype · sample data</span>
+        </div>
+        <nav className="flex gap-1 mt-5" aria-label="Pages">
+          ${[['dash','Dashboard'],['set','Alert settings']].map(([k,l])=>html`<button key=${k} onClick=${()=>setPage(k)} aria-current=${page===k} className="px-4 py-2.5 text-sm font-semibold rounded-t-lg" style=${{background:page===k?'var(--bg)':'transparent',color:page===k?'var(--blue)':'#fff'}}>${l}</button>`)}
+        </nav>
+      </div>
+    </div>
+
+    <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-5">
+    ${page==='dash'&&html`<div className="space-y-5">
+      <section className="flex flex-wrap gap-3" aria-label="Summary">
+        ${[['Total documents',rows.length,'#0A66C2','all'],['Expiring within 30 days',soon,'#B45309','w'],['Expired',exp,'#C62F2F','x']].map(([l,v,c,k])=>html`<button key=${k} onClick=${()=>setFilter(k==='all'||filter===k?'all':k)} aria-pressed=${filter===k} className=${card+' flex-1 min-w-[150px] text-left p-4'} style=${{boxShadow:filter===k?`0 0 0 3px ${c}`:'none'}}><p className="text-sm text-slate-600">${l}</p><p className="text-4xl font-bold mt-1" style=${{color:c}}>${v}</p></button>`)}
+      </section>
+
+      <section className=${card+' p-4 space-y-2.5'} aria-label="Alert Center">
+        <div className="flex justify-between items-center"><h2 className="hx font-bold text-lg">Alert Center</h2><span className="text-xs text-slate-500">${alerts.length} active</span></div>
+        ${alerts.length===0&&html`<p className="text-sm text-slate-500">No alerts right now.</p>`}
+        ${alerts.slice(0,5).map(({r,lv,ch})=>{const s=status(r.n);return html`<div key=${r.id} className="rounded-lg p-3 border flex flex-wrap items-center justify-between gap-2" style=${{borderLeft:`5px solid ${s.c}`,borderColor:'var(--line)',borderLeftColor:s.c}}>
+          <div><p className="font-medium text-sm">${r.name}</p><p className="text-xs mt-0.5" style=${{color:s.c}}>${LEVELS.find(x=>x.k===lv).n} · ${msg(r.n)}</p></div>
+          <div className="flex flex-wrap items-center gap-1.5"><span className="text-xs text-slate-500">Sent via</span>${ch.length?ch.map(c=>html`<${Chan} key=${c} c=${c}/>`):html`<span className="text-xs text-slate-500">no active channel</span>`}</div></div>`})}
+      </section>
+
+      <section className=${card+' p-4 sm:p-5'}>
+        <h2 className="hx font-bold text-lg mb-3">Add a document</h2>
+        <form onSubmit=${add} className="grid gap-3 sm:grid-cols-3">
+          <label className="text-sm sm:col-span-1">Document name<input className=${inp+' mt-1'} style=${{borderColor:'var(--line)'}} value=${f.name} onChange=${e=>setF({...f,name:e.target.value})} placeholder="e.g. Warehouse lease"/></label>
+          <label className="text-sm">Category<select className=${inp+' mt-1'} style=${{borderColor:'var(--line)'}} value=${f.cat} onChange=${e=>setF({...f,cat:e.target.value})}>${CATS.map(c=>html`<option key=${c}>${c}</option>`)}</select></label>
+          <label className="text-sm">Expiry date<input type="date" className=${inp+' mt-1'} style=${{borderColor:'var(--line)'}} value=${f.date} onChange=${e=>setF({...f,date:e.target.value})}/></label>
+          <div className="text-sm sm:col-span-3"><p className="mb-1.5">Alert channels for this document <span className="text-slate-500">· leave empty to follow your default rules</span></p><${Pick} list=${f.ch} set=${ch=>setF({...f,ch})}/></div>
+          <div className="sm:col-span-3 flex flex-wrap items-center gap-3">
+            <button type="submit" className="rounded-full px-6 py-2.5 text-sm font-semibold text-white" style=${{background:'var(--blue)'}}>Add document</button>
+            ${err&&html`<span className="text-sm text-red-700" role="alert">${err}</span>`}
+            <span className="text-xs text-slate-500">Next step: read the expiry date automatically from an uploaded scan.</span>
+          </div>
+        </form>
+        ${toast&&html`<p role="status" className="mt-3 rounded-lg p-3 text-sm" style=${{background:'#E8F1FA',color:'var(--navy)'}}>${toast}</p>`}
+      </section>
+
+      <section className="space-y-3" aria-label="Document tracker">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="hx font-bold text-lg">Document tracker</h2>
+          <div className="flex flex-wrap gap-1.5">${['All',...CATS].map(c=>html`<button key=${c} onClick=${()=>setCat(c)} aria-pressed=${cat===c} className="chip text-xs rounded-full px-3 py-1.5 border" style=${{background:cat===c?'var(--blue)':'#fff',color:cat===c?'#fff':'var(--ink)',borderColor:cat===c?'var(--blue)':'var(--line)'}}>${c}${c==='All'?'':' · '+rows.filter(r=>r.cat===c).length}</button>`)}</div></div>
+        ${shown.length===0&&html`<p className=${card+' p-6 text-center text-sm text-slate-500'}>No documents match this filter.</p>`}
+        ${shown.map(r=>{const s=status(r.n);const pct=Math.max(4,Math.min(100,Math.round(r.n/365*100)));const x=chFor(r,r.n);const show=r.ch&&r.ch.length?r.ch:null;
+        return html`<article key=${r.id} className=${card+' p-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center'}>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">${r.name}</h3><span className="text-xs rounded-full px-2 py-0.5" style=${{background:'#E8F1FA',color:'var(--navy)'}}>${r.cat}</span></div>
+            <div className="h-2.5 rounded-full bg-slate-200"><div className="h-full rounded-full" style=${{width:(r.n<0?100:pct)+'%',background:s.c}}></div></div>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500"><span>Expires ${fdate(r.date)}</span><span>·</span>${(show||(x?x.ch:[])).length?(show||x.ch).map(c=>html`<${Chan} key=${c} c=${c} on=${r.on}/>`):html`<span>${r.on?'Default rules apply':'Alerts muted'}</span>`}</div>
+          </div>
+          <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2">
+            <div className="sm:text-right"><p className="text-2xl font-bold leading-none" style=${{color:s.c}}>${r.n<0?'−'+(-r.n):r.n}<span className="text-xs font-normal ml-1">days</span></p><span className="inline-block mt-1 text-xs font-medium rounded-full px-2 py-0.5" style=${{background:s.bg,color:s.c}}>${s.l}</span></div>
+            <label className="flex items-center gap-2 text-xs text-slate-600">Alerts<${Toggle} on=${r.on} label=${'Alerts for '+r.name} onClick=${()=>setDocs(ds=>ds.map(d=>d.id===r.id?{...d,on:!d.on}:d))}/></label>
+          </div></article>`})}
+      </section>
+    </div>`}
+
+    ${page==='set'&&html`<div className="space-y-5">
+      <section className=${card+' p-4 sm:p-5 space-y-3'}>
+        <h2 className="hx font-bold text-lg">Where should alerts go?</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm">Email address<input className=${inp+' mt-1'} style=${{borderColor:'var(--line)'}} value=${contact.email} onChange=${e=>setContact({...contact,email:e.target.value})}/></label>
+          <label className="text-sm">Phone · SMS and WhatsApp<input className=${inp+' mt-1'} style=${{borderColor:'var(--line)'}} value=${contact.phone} onChange=${e=>setContact({...contact,phone:e.target.value})}/></label>
+        </div>
+        <div className="divide-y" style=${{borderColor:'var(--line)'}}>${KEYS.map(c=>html`<div key=${c} className="flex items-center justify-between py-3"><span className="flex items-center gap-2 text-sm font-medium"><${Chan} c=${c}/><span className="text-slate-500 font-normal">${c==='email'?contact.email:contact.phone}</span></span><${Toggle} on=${enabled[c]} label=${'Enable '+CH[c].l} onClick=${()=>setEnabled({...enabled,[c]:!enabled[c]})}/></div>`)}</div>
+      </section>
+      <section className=${card+' p-4 sm:p-5 space-y-4'}>
+        <div><h2 className="hx font-bold text-lg">Escalation rules</h2><p className="text-sm text-slate-600 mt-1">Pick a channel for each risk level. Expired documents use the critical channels.</p></div>
+        ${LEVELS.map(lv=>html`<div key=${lv.k} className="rounded-lg border p-3 flex flex-wrap items-center justify-between gap-3" style=${{borderColor:'var(--line)'}}>
+          <div><p className="font-semibold text-sm">${lv.l} before expiry</p><p className="text-xs text-slate-500">${lv.n}</p></div>
+          <${Pick} list=${rules[lv.k]} set=${l=>setRules({...rules,[lv.k]:l})}/></div>`)}
+        <button onClick=${()=>flash(`Test alert sent via ${KEYS.filter(c=>enabled[c]).map(c=>CH[c].l).join(', ')||'no channel'} (simulated)`)} className="rounded-full px-5 py-2 text-sm font-semibold border" style=${{color:'var(--blue)',borderColor:'var(--blue)'}}>Send test alert</button>
+        ${toast&&html`<p role="status" className="rounded-lg p-3 text-sm" style=${{background:'#E8F1FA',color:'var(--navy)'}}>${toast}</p>`}
+      </section>
+    </div>`}
+    <p className="text-xs text-center text-slate-500 pb-4">UI/UX concept with sample data · no messages are actually sent and no files are stored.</p>
+    </div>
+  </div>`;
+}
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
+</script>
+</body>
+</html>
